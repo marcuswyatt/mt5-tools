@@ -166,6 +166,29 @@ mt5-tools/
 
 ---
 
+## Batch Optimizer
+
+Open **Batch Optimizer** in the MT5 Tools sidebar. Select the terminal, EA,
+dates, tick model, optimization method and criterion. Enter the folder containing
+your optimization `.set` files; subfolders are included by default.
+
+Each set must have at least one enabled optimization input (`||Y`). The runner
+copies the original set unchanged, preserving values, ranges, steps and flags.
+Review or edit the chart symbol and timeframe in the preview before starting.
+UBS symbol/timeframe inputs can be detected automatically. EA inputs such as
+`ForceSymbol` remain unchanged and can override the chart settings.
+
+Close the selected MT5 terminal before starting. Runs execute sequentially using
+local agents, with forward testing disabled. Each successful run saves its XML
+workbook in `OptimisationReport` beside the source set. A fingerprint in the
+filename distinguishes input and run-setting changes for safe resume. Generated
+report and working-copy folders are excluded from recursive scanning.
+
+Progress lists saved, skipped and failed sets. **Stop after current optimization**
+allows the current export to finish. The per-set time limit defaults to 24 hours
+and can be increased for longer runs. Failed exports are reported in the page;
+consult the MT5 tester journal for the underlying terminal error.
+
 ## License
 
 MIT

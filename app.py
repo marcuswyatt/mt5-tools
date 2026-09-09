@@ -142,8 +142,8 @@ with st.sidebar:
     st.markdown("---")
     page = option_menu(
         menu_title  = None,
-        options     = ["Live MT5 EAs", "Live UBS EA Management", "Live EAs Adv Reporting", "Trade Analysis", "Trade Compare", "EA Stress Tester", "Portfolio Builder", "Portfolio Master", "Prop Planner", "EA Comparator", "Batch Backtest", "Settings"],
-        icons       = ["wifi", "ui-checks", "graph-up-arrow", "bar-chart-line", "arrow-left-right", "clipboard-pulse", "briefcase", "trophy", "bank", "sliders", "cpu", "gear"],
+        options     = ["Live MT5 EAs", "Live UBS EA Management", "Live EAs Adv Reporting", "Trade Analysis", "Trade Compare", "EA Stress Tester", "Portfolio Builder", "Portfolio Master", "Prop Planner", "EA Comparator", "Batch Backtest", "Batch Optimizer", "Settings"],
+        icons       = ["wifi", "ui-checks", "graph-up-arrow", "bar-chart-line", "arrow-left-right", "clipboard-pulse", "briefcase", "trophy", "bank", "sliders", "cpu", "sliders2", "gear"],
         default_index = 0,
         styles = {
             "container"       : {"background-color": "transparent", "padding": "0"},
@@ -192,6 +192,11 @@ elif page == "EA Comparator":
 
 elif page == "Batch Backtest":
     import view_batch_backtest as p
+    importlib.reload(p)
+    p.render()
+
+elif page == "Batch Optimizer":
+    import view_batch_optimizer as p
     importlib.reload(p)
     p.render()
 

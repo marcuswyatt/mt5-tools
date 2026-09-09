@@ -457,6 +457,10 @@ def run_batch(set_files, set_folder, cfg, report_folder, lot_mode, lot_values,
 
 def render():
     st.title("📋 Batch Backtest")
+    optimizer = st.session_state.get('bo_run')
+    if optimizer is not None and optimizer.thread.is_alive():
+        st.info("Batch Optimizer is running. Wait for it to finish before starting backtests.")
+        return
 
     # ── Session state ─────────────────────────────────────────────────────────
     for k, v in {
