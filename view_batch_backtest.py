@@ -664,7 +664,7 @@ def render():
             )
             if instr_mode == "One for all files":
                 instr_global = st.text_input("Instrument (without suffix)",
-                               placeholder="GBPJPY", key='bb_instr').upper()
+                               placeholder="GBPJPY", key='bb_instr')
             else:
                 instr_n_chars = st.number_input("Characters from filename start",
                                min_value=1, max_value=12, value=6, key='bb_nchars')

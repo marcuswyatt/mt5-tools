@@ -519,6 +519,7 @@ def simulate_account(stream, cfg, strat_cfgs, gcfg):
     max_eq   = cfg["max_equity"]
     cap_buf  = cfg["cap_buffer"]
     wd_buf   = cfg["withdrawal_buffer_pct"] / 100
+    use_report_lots = bool(cfg.get("use_report_lots", gcfg.get("use_report_lots")))
     # Per-account sizing basis; falls back to the legacy global setting
     compound = bool(cfg.get("compound", gcfg.get("compound", True)))
 
@@ -580,33 +581,42 @@ def simulate_account(stream, cfg, strat_cfgs, gcfg):
             current_day = t.date
 
         # ── Mode selection (HWM-based, evaluated BEFORE the trade).
-        # Caution is sticky: once entered, the account stays at reduced size
-        # until equity recovers to within the recovery threshold of the HWM —
-        # only then are Normal/Growth re-evaluated.
-        if modes_on:
-            dd_from_hwm  = (hwm - equity) / hwm if hwm > 0 else 0
-            profit_above = (equity - acc_size) / acc_size
-            caution_active = caut_dd > 0     # Caution entry 0 = Caution disabled
-            if caution_active and mode == "caution" and dd_from_hwm > caut_recov:
-                mode = "caution"
-            elif caution_active and dd_from_hwm >= caut_dd:
-                mode = "caution"
-            elif profit_above >= grow_thr and dd_from_hwm < grow_exit:
-                mode = "growth"
-            else:
-                mode = "normal"
-            mode_mult = g_mult if mode == "growth" else c_mult if mode == "caution" else 1.0
-        else:
+        # If report-lot mode is enabled, we intentionally skip all size scaling and
+        # replay the trade PnL exactly as exported.
+        if use_report_lots:
+            mode = "fixed-lot"
             mode_mult = 1.0
+        else:
+            # Caution is sticky: once entered, the account stays at reduced size
+            # until equity recovers to within the recovery threshold of the HWM —
+            # only then are Normal/Growth re-evaluated.
+            if modes_on:
+                dd_from_hwm  = (hwm - equity) / hwm if hwm > 0 else 0
+                profit_above = (equity - acc_size) / acc_size
+                caution_active = caut_dd > 0     # Caution entry 0 = Caution disabled
+                if caution_active and mode == "caution" and dd_from_hwm > caut_recov:
+                    mode = "caution"
+                elif caution_active and dd_from_hwm >= caut_dd:
+                    mode = "caution"
+                elif profit_above >= grow_thr and dd_from_hwm < grow_exit:
+                    mode = "growth"
+                else:
+                    mode = "normal"
+                mode_mult = g_mult if mode == "growth" else c_mult if mode == "caution" else 1.0
+            else:
+                mode_mult = 1.0
 
         strat = strat_cfgs[t.strat]
-        # Multiplying the sizing basis is equivalent to multiplying the budget
-        basis = (equity if compound else acc_size) * mode_mult * risk_scale
-        lots  = _lots_for(basis, strat)
-        if _is_forced_min(basis, strat):
-            forced_min += 1
-
-        trade_pnl = t.pnl_per_lot * lots
+        if use_report_lots:
+            lots = t.volume if pd.notna(t.volume) and float(t.volume) > 0 else 1.0
+            trade_pnl = t.report_pnl
+        else:
+            # Multiplying the sizing basis is equivalent to multiplying the budget
+            basis = (equity if compound else acc_size) * mode_mult * risk_scale
+            lots  = _lots_for(basis, strat)
+            if _is_forced_min(basis, strat):
+                forced_min += 1
+            trade_pnl = t.pnl_per_lot * lots
         equity   += trade_pnl
 
         if equity > hwm:
@@ -1407,9 +1417,9 @@ def render():
         if df is None or len(df) == 0:
             st.error(f"No trades found in **{f.name}**")
             continue
-        if fmt != "MT5 Backtest Report":
+        if fmt not in ("MT5 Backtest Report", "Quant Analyzer HTML"):
             st.warning(f"**{f.name}** parsed as *{fmt}* — this page expects Strategy Tester "
-                       f"backtest reports. Skipping.")
+                       f"backtest reports or Quant Analyzer portfolio HTML. Skipping.")
             continue
         summary = parser.parse_backtest_summary(raw) or {}
         _stem = os.path.splitext(f.name)[0]
@@ -1444,6 +1454,17 @@ def render():
         if rc == "AUD" and acct_ccy == "USD":
             return audusd
         return 1.0
+
+    use_report_lots = st.checkbox(
+        "Use fixed lot sizes from report",
+        value=False,
+        key="prop_use_report_lots",
+        help=("If checked, the planner replays each trade at the report's own lot size "
+              "instead of recalculating lots from DD budgets. Use this for Quant Analyzer "
+              "fixed-lot reports with a fixed account size.")
+    )
+
+    gcfg = {"use_report_lots": bool(use_report_lots)}
 
     # ── Per-strategy sizing config ────────────────────────────────────────
     with st.expander("🎯 Strategy Sizing", expanded=True):
@@ -1668,6 +1689,8 @@ def render():
         d = pd.DataFrame({
             "close_time":  df["close_time"],
             "pnl_per_lot": df["net_profit"] / df["volume"].replace(0, np.nan) * sc["fx"],
+            "report_pnl": df["net_profit"] * sc["fx"],
+            "volume": df["volume"],
             "strat":       i,
         }).dropna(subset=["close_time", "pnl_per_lot"])
         frames.append(d)
@@ -1936,6 +1959,7 @@ def render():
                     "start": start, "account_size": account_size,
                     "account_fee": account_fee, "reset_on_breach": reset_classic,
                     "daily_stop_only": personal,
+                    "use_report_lots": bool(gcfg.get("use_report_lots")),
                     "compound": sizing_basis.startswith("Current"),
                     "risk_scale": risk_scale, "modes_enabled": modes_enabled,
                     "growth_mult": growth_mult, "caution_mult": caution_mult,
@@ -1949,8 +1973,6 @@ def render():
                     "withdrawal_buffer_pct": withdrawal_buffer_pct,
                     "max_equity": max_equity, "cap_buffer": cap_buffer,
                 })
-
-    gcfg = {}
 
     # ── Run simulations ───────────────────────────────────────────────────
     results, all_events, all_diags = {}, {}, {}

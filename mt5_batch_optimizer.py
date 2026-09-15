@@ -17,10 +17,14 @@ from mt5_batch_backtest import MODEL_MIGRATE, TF_ENUM_TO_PERIOD, PERIOD_MAP
 
 METHODS = {'2': 'Fast genetic algorithm', '1': 'Slow complete algorithm'}
 CRITERIA = {
-    '0': 'Balance max', '1': 'Balance × profitability',
-    '2': 'Balance × expected payoff', '3': 'Balance × (100% − drawdown)',
-    '4': 'Balance × recovery factor', '5': 'Balance × Sharpe ratio',
-    '6': 'Custom OnTester criterion', '7': 'Complex criterion max',
+    '0': 'Balance max (Balance max)',
+    '1': 'Balance × profitability (Profit Factor max)',
+    '2': 'Balance × expected payoff (Expected Payoff max)',
+    '3': 'Balance × (100% − drawdown) (Drawdown min)',
+    '4': 'Balance × recovery factor (Recovery Factor max)',
+    '5': 'Balance × Sharpe ratio (Sharpe Ratio max)',
+    '6': 'Custom OnTester criterion (Custom max)',
+    '7': 'Complex criterion max (Complex Criterion max)',
 }
 PERIODS = sorted(set(TF_ENUM_TO_PERIOD.values()) | set(PERIOD_MAP.values()))
 EXCLUDED = {'_batch_modified', 'optimisationreport', 'reports'}
@@ -50,46 +54,61 @@ def optimized_inputs(path):
             if len(line.split('||')) == 5 and line.split('||')[-1].upper() == 'Y']
 
 
-def validate_job(job, cfg):
-    if not optimized_inputs(job['path']):
+def validate_job(job, cfg, mode='optimize'):
+    if mode not in ('optimize', 'backtest'):
+        raise ValueError('Mode must be optimize or backtest.')
+    if not read_inputs(job['path']):
+        raise ValueError('Set file contains no EA inputs.')
+    if mode == 'optimize' and not optimized_inputs(job['path']):
         raise ValueError('No enabled optimization inputs (||Y) in this set file.')
     if not job['symbol'] or any(c in job['symbol'] for c in '\r\n='):
         raise ValueError('A valid symbol is required.')
     if job['period'] not in PERIODS:
         raise ValueError('Choose a supported timeframe.')
-    if str(cfg.get('optimization')) not in METHODS:
+    if mode == 'optimize' and str(cfg.get('optimization')) not in METHODS:
         raise ValueError('Choose genetic or complete optimization.')
     if str(cfg.get('optimization_criterion')) not in CRITERIA:
         raise ValueError('Choose an optimization criterion.')
 
 
-def report_path(job, cfg):
+def report_path(job, cfg, mode='optimize'):
     # Include inputs and run settings so resume cannot silently reuse a different run.
     identity = {k: cfg.get(k) for k in (
         'ea_name', 'terminal_path', 'tester_folder', 'from_date', 'to_date',
         'model', 'deposit', 'currency', 'leverage', 'optimization', 'optimization_criterion')}
     identity.update(symbol=job['symbol'], period=job['period'])
+    if mode == 'backtest':
+        identity['mode'] = mode
     digest = hashlib.sha256(Path(job['path']).read_bytes() +
                             json.dumps(identity, sort_keys=True).encode()).hexdigest()[:12]
     stem = re.sub(r'[<>:"/\\|?*\s]', '_', Path(job['path']).stem)[:100]
+    if mode == 'backtest':
+        model = MODEL_MIGRATE.get(str(cfg['model']), str(cfg['model']))
+        label = {'0': 'EVERYTICK', '1': 'OHLC', '2': 'OPENPRICES', '4': 'REALTICKS'}[model]
+        return Path(job['path']).parent / 'reports' / f'{stem}_{label}_{digest}.htm'
     return Path(job['path']).parent / 'OptimisationReport' / f'{stem}_{digest}.xml'
 
 
-def valid_report(path):
+def valid_report(path, mode='optimize'):
     try:
+        if mode == 'backtest':
+            raw = Path(path).read_bytes()
+            encoding = 'utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig'
+            content = raw.decode(encoding).lower()
+            return '<html' in content and '</html>' in content and '<table' in content
         root = ET.parse(path).getroot()
         return root.tag.rsplit('}', 1)[-1] == 'Workbook' and any(
             elem.tag.rsplit('}', 1)[-1] == 'Worksheet' for elem in root)
-    except (OSError, ET.ParseError):
+    except (OSError, ET.ParseError, UnicodeError):
         return False
 
 
-def build_ini(job, cfg, set_name, report_name):
-    validate_job(job, cfg)
+def build_ini(job, cfg, set_name, report_name, mode='optimize'):
+    validate_job(job, cfg, mode)
     values = {
         'Expert': cfg['ea_name'], 'ExpertParameters': set_name,
         'Symbol': job['symbol'], 'Period': job['period'],
-        'Optimization': cfg['optimization'],
+        'Optimization': cfg['optimization'] if mode == 'optimize' else '0',
         'OptimizationCriterion': cfg['optimization_criterion'],
         'Model': MODEL_MIGRATE.get(str(cfg['model']), str(cfg['model'])),
         'FromDate': cfg['from_date'], 'ToDate': cfg['to_date'],
@@ -138,7 +157,7 @@ class BatchRun:
         self.thread.start()
 
 
-def run_batch(jobs, cfg, events, stop, skip_existing=False, timeout_hours=24):
+def run_batch(jobs, cfg, events, stop, skip_existing=False, timeout_hours=24, mode='optimize'):
     try:
         terminal = Path(cfg['terminal_path'])
         data = Path(cfg['tester_folder']).parent
@@ -150,10 +169,10 @@ def run_batch(jobs, cfg, events, stop, skip_existing=False, timeout_hours=24):
             generated = []
             proc = None
             try:
-                validate_job(job, cfg)
-                destination = report_path(job, cfg)
-                if skip_existing and valid_report(destination):
-                    events.put(dict(status, status='skipped', message='Matching XML already exists', report=str(destination)))
+                validate_job(job, cfg, mode)
+                destination = report_path(job, cfg, mode)
+                if skip_existing and valid_report(destination, mode):
+                    events.put(dict(status, status='skipped', message='Matching report already exists', report=str(destination)))
                     continue
                 if not terminal.is_file() or not (data / 'MQL5').is_dir():
                     raise ValueError('Check the terminal executable and Tester folder in Active Config.')
@@ -165,8 +184,8 @@ def run_batch(jobs, cfg, events, stop, skip_existing=False, timeout_hours=24):
                 ini = profiles / (token + '.ini')
                 generated.extend([staged, ini])
                 shutil.copy2(job['path'], staged)  # Preserve every byte, including ranges and flags.
-                ini.write_bytes(build_ini(job, cfg, staged.name, token).encode('utf-16'))
-                events.put(dict(status, status='running', message='Optimizing…'))
+                ini.write_bytes(build_ini(job, cfg, staged.name, token, mode).encode('utf-16'))
+                events.put(dict(status, status='running', message='Optimizing…' if mode == 'optimize' else 'Backtesting…'))
                 si = subprocess.STARTUPINFO()
                 si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
                 si.wShowWindow = 6
@@ -180,19 +199,34 @@ def run_batch(jobs, cfg, events, stop, skip_existing=False, timeout_hours=24):
                     time.sleep(1)
                 if proc.returncode:
                     raise RuntimeError(f'MT5 exited with code {proc.returncode}. Check its tester journal.')
+                extension = '.xml' if mode == 'optimize' else '.htm'
                 candidates = list(dict.fromkeys(
-                    folder / (token + '.xml') for folder in
+                    folder / (token + extension) for folder in
                     [data, terminal.parent, profiles, Path(cfg['tester_folder'])]))
-                source = next((p for p in candidates if valid_report(p)), None)
+                source = next((p for p in candidates if valid_report(p, mode)), None)
                 if source is None:
-                    raise RuntimeError('No valid optimization XML was produced. Check the MT5 tester journal.')
+                    raise RuntimeError(f'No valid {mode} report was produced. Check the MT5 tester journal.')
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 temporary = destination.with_suffix('.' + token + '.tmp')
                 generated.append(temporary)
-                shutil.copy2(source, temporary)
+                if mode == 'backtest':
+                    # MT5 charts refer to the temporary report name. Rename only
+                    # this run's image references while copying companion charts.
+                    raw = source.read_bytes()
+                    encoding = 'utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig'
+                    content = raw.decode(encoding)
+                    companions = list(source.parent.glob(token + '*.png'))
+                    for companion in companions:
+                        target = destination.parent / (destination.stem + companion.name[len(token):])
+                        shutil.copy2(companion, target)
+                        content = content.replace(companion.name, target.name)
+                    temporary.write_bytes(content.encode(encoding))
+                else:
+                    companions = []
+                    shutil.copy2(source, temporary)
                 os.replace(temporary, destination)
-                generated.append(source)
-                events.put(dict(status, status='done', message='XML report saved', report=str(destination)))
+                generated.extend([source, *companions])
+                events.put(dict(status, status='done', message='Report saved', report=str(destination)))
             except Exception as exc:
                 events.put(dict(status, status='failed', message=str(exc)))
                 # Never launch another terminal if an owned process could still be running.

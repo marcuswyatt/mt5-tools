@@ -3,6 +3,7 @@ mt5_batch_config.json
 __pycache__/
 *.pyc
 cache/
+batch_runs/
 mt5_accounts.json
 ftp_config.json
 ftp_accounts.json

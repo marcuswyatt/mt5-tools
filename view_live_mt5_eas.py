@@ -17,6 +17,7 @@ import calendar
 import pickle
 import json
 import ftplib
+from html import escape
 from pathlib import Path
 
 try:
@@ -143,7 +144,7 @@ def refresh_account(cfg: dict, account_folder: str, label: str = "") -> dict:
     from mt5_parser import detect_and_parse, calc_stats
     try:
         raw = ftp_download_report(cfg, account_folder)
-    except (TimeoutError, OSError, ftplib.all_errors) as e:
+    except ftplib.all_errors as e:
         return {"error": f"FTP connection failed for {account_folder}: {e}"}
     if raw is None:
         return {"error": f"No report found for {account_folder}"}
@@ -151,7 +152,7 @@ def refresh_account(cfg: dict, account_folder: str, label: str = "") -> dict:
     if df is None:
         return {"error": f"Could not parse report for {account_folder}"}
     stats = calc_stats(df) if not df.empty else {}
-    from mt5_parser import parse_open_positions
+    from mt5_parser import parse_open_positions, parse_account_balance
     df_open = parse_open_positions(raw)
 
     data = {
@@ -161,6 +162,7 @@ def refresh_account(cfg: dict, account_folder: str, label: str = "") -> dict:
         "stats"         : stats,
         "fmt"           : fmt,
         "df_open"       : df_open,
+        "reported_balance": parse_account_balance(raw),
         "fetched_at"    : datetime.now().isoformat(),
         "report_date"   : _extract_report_date(raw),
         "error"         : None,
@@ -449,6 +451,9 @@ Full step-by-step instructions are in the setup guide shown when `ftp_config.jso
     # ── Account config expander ──────────────────────────────────────────────
     with st.expander("⚙️ Account Configuration", expanded=not acc_cfgs):
         st.caption("Add accounts by folder name (must match FTP folder). Set label and starting balance.")
+        st.caption("Personal accounts use the balance reported by MT5, including deposits and withdrawals. "
+                   "Starting balance is only a reference for percentage statistics; set it to 0 if unused. "
+                   "These percentages are relative to that fixed reference, not cash-flow-adjusted returns.")
 
         # ── Add account form ──────────────────────────────────────────────────
         st.markdown("**Add Account**")
@@ -741,6 +746,13 @@ Full step-by-step instructions are in the setup guide shown when `ftp_config.jso
 
         current_pnl = df_tmp["net_profit"].sum()
         current_bal = balance + current_pnl
+        if acc_type == "Personal":
+            reported_balance = d.get("reported_balance")
+            balance_text = (f'MT5 Balance: ${reported_balance:,.2f}'
+                            if reported_balance is not None else
+                            'MT5 Balance: unavailable — refresh report')
+        else:
+            balance_text = f'Balance: ${balance:,.0f}  →  Current: ${current_bal:,.2f}'
         pnl_pct     = round(current_pnl / balance * 100, 2) if balance else 0
         pnl_color   = "#34C27A" if current_pnl >= 0 else "#E05555"
         badge_bg    = {"Demo":"rgba(124,106,247,0.3)","Personal":"rgba(52,194,122,0.3)",
@@ -845,9 +857,10 @@ Full step-by-step instructions are in the setup guide shown when `ftp_config.jso
             f'<span style="font-size:15px;font-weight:600">{d["label"]}</span>'
             f'<span style="font-size:12px;padding:2px 8px;border-radius:4px;background:{badge_bg};font-weight:600">{acc_type}</span>'
             '</div>'
+            f'<div style="font-size:13px;color:#A0A8B8;margin-bottom:6px">Account: {escape(str(d["account_folder"]))}</div>'
             f'<div style="font-size:13px;color:#A0A8B8;margin-bottom:6px">Last Trade: {fetched_str}</div>'
             f'<div style="font-size:20px;font-weight:700;color:{pnl_color}">{current_pnl:+,.2f} ({pnl_pct:+.2f}%)</div>'
-            f'<div style="font-size:13px;color:#A0A8B8;margin-top:2px">Balance: ${balance:,.0f}  →  Current: ${current_bal:,.2f}</div>'
+            f'<div style="font-size:13px;color:#A0A8B8;margin-top:2px">{balance_text}</div>'
             f'<div style="display:flex;gap:12px;margin-top:8px;flex-wrap:wrap">'
             f'<div style="font-size:13px;color:#A0A8B8">Recovery: <b style="color:{rec_color}">{recovery}</b></div>'
             f'<div style="font-size:13px;color:#A0A8B8">Loss streak: <b style="color:{streak_color}">{streak}</b></div>'

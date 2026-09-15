@@ -77,6 +77,41 @@ def _load_ftp_cache(account_folder: str):
         return None
 
 
+def _equity_drawdown_figure(df, title, df_compare=None, primary_label="Original"):
+    """Closed-trade cumulative P&L and drawdown, including the initial zero peak."""
+    from plotly.subplots import make_subplots
+
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True,
+                        row_heights=[0.72, 0.28], vertical_spacing=0.06)
+    for trades, label, color in ((df, primary_label, '#7c6af7'),
+                                  (df_compare, 'Edited', '#34C27A')):
+        if trades is None or trades.empty:
+            continue
+        series = trades[['close_time', 'net_profit']].copy()
+        series['close_time'] = pd.to_datetime(series['close_time'], errors='coerce')
+        series['net_profit'] = pd.to_numeric(series['net_profit'], errors='coerce').fillna(0)
+        pnl = series.dropna(subset=['close_time']).groupby('close_time')['net_profit'].sum().sort_index()
+        if pnl.empty:
+            continue
+        cumulative = pd.Series([0.0] + pnl.cumsum().tolist())
+        times = [pnl.index[0]] + pnl.index.tolist()
+        drawdown = cumulative - cumulative.cummax()
+        for row, values, suffix in ((1, cumulative, ''), (2, drawdown, ' DD')):
+            fig.add_trace(go.Scatter(
+                x=times, y=values.tolist(), mode='lines', name=label + suffix,
+                legendgroup=label, showlegend=row == 1,
+                line=dict(color=color, width=2 if row == 1 else 1.5),
+                fill='tozeroy' if row == 2 else None,
+            ), row=row, col=1)
+    fig.update_layout(title=dict(text=title), height=380, hovermode='x unified',
+                      plot_bgcolor='rgba(0,0,0,0)', paper_bgcolor='rgba(0,0,0,0)',
+                      margin=dict(l=60, r=20, t=50, b=35),
+                      legend=dict(orientation='h', y=1.12))
+    fig.update_yaxes(title_text='Net P&L', tickprefix='$', row=1, col=1)
+    fig.update_yaxes(title_text='DD', tickprefix='$', row=2, col=1)
+    return fig
+
+
 def _generate_html_report(df_plot, stats, fmt, view_sel,
                            stats_compare=None, df_compare=None,
                            group_summary=None, date_from=None, date_to=None,
@@ -85,8 +120,11 @@ def _generate_html_report(df_plot, stats, fmt, view_sel,
     import pandas as pd
     import json
     from datetime import datetime
+    from html import escape
 
     now   = datetime.now().strftime('%Y-%m-%d %H:%M')
+    view_sel = escape(str(view_sel))
+    fmt = escape(str(fmt))
     title = f"Trade Analysis Report — {view_sel}"
 
     df_s = df_plot.copy()
@@ -331,8 +369,11 @@ function mtToggle(id, mode) {{
         )
 
     # ── Trade log ─────────────────────────────────────────────────────────────
+    if 'comment' not in df_s.columns:
+        df_s['comment'] = ''
+    df_s['comment'] = df_s['comment'].fillna('')
     log_cols = ['open_time','close_time','symbol','type','volume',
-                'open_price','close_price','net_profit']
+                'open_price','close_price','net_profit','comment']
     log_cols = [c for c in log_cols if c in df_s.columns]
     log_hdr  = '<tr>' + ''.join(f'<th>{c}</th>' for c in log_cols) + '</tr>'
     log_rows = ''
@@ -342,7 +383,7 @@ function mtToggle(id, mode) {{
             v = float(row['net_profit'])
             bg = 'rgba(52,194,122,0.08)' if v>0 else 'rgba(220,80,80,0.08)'
         except: pass
-        cells = ''.join(f'<td style="background:{bg if col=='net_profit' else ''}">{row[col]}</td>'
+        cells = ''.join(f'<td style="background:{bg if col=='net_profit' else ''}">{escape(str(row[col]))}</td>'
                         for col in log_cols)
         log_rows += f'<tr>{cells}</tr>'
     n_log = len(df_s)
@@ -636,7 +677,6 @@ def render():
     )
     st.divider()
 
-    # ── Helpers ───────────────────────────────────────────────────────────────
     def render_stats(stats, label="", stats_compare=None):
         if label:
             st.markdown(f"**{label}**")
@@ -1096,12 +1136,12 @@ def render():
                 render_ai_button(f"{_prompt_prefix}\n\n{_ta_summary}", "trade_analysis")
 
     elif mode == "By Strategy":
-        strats = sorted(df['strategy'].dropna().unique().tolist())
+        _df_s = df_e if (view_sel == "Edited" and df_e is not None) else df
+        strats = sorted(_df_s['strategy'].dropna().unique().tolist())
         if not strats:
             st.info("No strategies found")
         else:
             st.subheader("Strategy Comparison")
-            _df_s = df_e if (view_sel in ("Edited","Both") and df_e is not None) else df
             rows = []
             for s in strats:
                 sdf  = _df_s[_df_s['strategy'] == s] if s in _df_s['strategy'].values else df[df['strategy']==s]
@@ -1137,19 +1177,61 @@ def render():
             sdf_sum = pd.DataFrame(rows).sort_values('Net Profit', ascending=False)
             st.dataframe(sdf_sum, use_container_width=True, hide_index=True)
             st.divider()
+            st.subheader("Strategy Equity & Drawdown")
+            st.caption("Cumulative closed-trade P&L and drawdown from its previous peak. "
+                       "Charts use the active filters and exclude deposits, withdrawals and floating P&L.")
+            chart_columns = st.columns(2)
+            for strategy_index, strategy_name in enumerate(strats):
+                strategy_trades = _df_s[_df_s['strategy'] == strategy_name]
+                strategy_compare = (df_e[df_e['strategy'] == strategy_name]
+                                    if view_sel == "Both" and df_e is not None else None)
+                with chart_columns[strategy_index % 2]:
+                    st.plotly_chart(
+                        _equity_drawdown_figure(strategy_trades, str(strategy_name),
+                                               strategy_compare,
+                                               "Edited" if view_sel == "Edited" else "Original"),
+                        use_container_width=True, key=f'ta_strategy_equity_{strategy_index}',
+                    )
+            st.subheader("Combined Account Equity & Drawdown")
+            st.plotly_chart(
+                _equity_drawdown_figure(
+                    _df_s, "Combined Account — filtered trades",
+                    df_e if view_sel == "Both" else None,
+                    "Edited" if view_sel == "Edited" else "Original",
+                ), use_container_width=True, key='ta_strategy_combined_equity',
+            )
+            st.divider()
             sel = st.selectbox("Select strategy for detail", strats)
             if sel:
                 sdf  = _df_s[_df_s['strategy'] == sel] if sel in _df_s['strategy'].values else df[df['strategy']==sel]
                 stat = calc_stats(sdf, deposit=st.session_state.get('ta_deposit', 10000.0))
                 sdf_e_sel = df_e[df_e['strategy']==sel] if (df_e is not None and sel in df_e['strategy'].values) else None
                 stats_e_sel = calc_stats(sdf_e_sel, deposit=st.session_state.get('ta_deposit', 10000.0)) if sdf_e_sel is not None and len(sdf_e_sel) else None
+                try:
+                    import re
+                    from datetime import datetime as _dt
+                    strategy_report = _generate_html_report(
+                        sdf, stat, fmt or '', f'{sel} — {view_sel}',
+                        stats_compare=stats_e_sel if view_sel == "Both" else None,
+                        df_compare=sdf_e_sel if view_sel == "Both" else None,
+                        date_from=str(date_from), date_to=str(date_to),
+                        deposit=st.session_state.get('ta_deposit', 10000.0),
+                    )
+                    report_slug = re.sub(r'[^\w-]+', '_', str(sel)).strip('_')[:80] or 'strategy'
+                    st.download_button(
+                        "📄 Download Strategy HTML Report",
+                        data=strategy_report,
+                        file_name=f'trade_report_{report_slug}_{view_sel.lower()}_{_dt.now().strftime("%Y%m%d_%H%M")}.html',
+                        mime='text/html', key='ta_strategy_report_dl',
+                    )
+                except Exception as exc:
+                    st.error(f"Report generation error: {exc}")
                 if view_sel == "Both" and stats_e_sel:
                     render_stats(stat, sel, stats_compare=stats_e_sel)
                 elif view_sel == "Edited" and stats_e_sel:
                     render_stats(stats_e_sel, f"{sel} (Edited)")
                 else:
                     render_stats(stat, sel)
-                render_equity_curve(sdf, f"{sel} — Equity Curve")
                 col1, col2 = st.columns(2)
                 with col1: render_dow_chart(sdf)
                 with col2: render_hour_chart(sdf)

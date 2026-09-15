@@ -23,7 +23,6 @@ from plotly.subplots import make_subplots
 from tick_data import (TickFile, TickFormatError, collect_event_windows,
                        delay_costs)
 
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Inference from the trade list
 # ─────────────────────────────────────────────────────────────────────────────

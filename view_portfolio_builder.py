@@ -26,6 +26,7 @@ def _is_light_theme() -> bool:
         pass
     return False
 
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Parser
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1497,7 +1498,6 @@ def render():
                     line=dict(color=color, width=1.5),
                     hovertemplate=f"<b>{lbl}</b><br>%{{x|%d %b %Y}}: $%{{y:,.2f}}<extra></extra>",
                 ))
-
                 # Stagnation band per strategy in matching colour
                 if show_st_stag:
                     eq_ts = sdf_s[["close_time","net_profit"]].dropna().copy()

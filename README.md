@@ -168,6 +168,10 @@ mt5-tools/
 
 ## Batch Optimizer
 
+For unattended agent runs, use `mt5_batch_cli.py backtest` or
+`mt5_batch_cli.py optimize`. See [CLI guide and agent handoff](CLI_GUIDE.md) for
+dry runs, JSON job lists, logs, exit codes, and paired OHLC/real-tick examples.
+
 Open **Batch Optimizer** in the MT5 Tools sidebar. Select the terminal, EA,
 dates, tick model, optimization method and criterion. Enter the folder containing
 your optimization `.set` files; subfolders are included by default.
