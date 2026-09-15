@@ -109,6 +109,10 @@ def _equity_drawdown_figure(df, title, df_compare=None, primary_label="Original"
                       legend=dict(orientation='h', y=1.12))
     fig.update_yaxes(title_text='Net P&L', tickprefix='$', row=1, col=1)
     fig.update_yaxes(title_text='DD', tickprefix='$', row=2, col=1)
+    fig.update_xaxes(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5,
+                     zerolinecolor='rgba(190,190,190,0.25)', zerolinewidth=0.5)
+    fig.update_yaxes(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5,
+                     zerolinecolor='rgba(190,190,190,0.25)', zerolinewidth=0.5)
     return fig
 
 
@@ -145,8 +149,8 @@ def _generate_html_report(df_plot, stats, fmt, view_sel,
         'paper_bgcolor': 'rgba(20,20,30,1)',
         'font': {'color': '#ccc', 'family': 'sans-serif'},
         'legend': {'bgcolor': 'rgba(0,0,0,0)', 'borderwidth': 0},
-        'xaxis': {'gridcolor': 'rgba(128,128,128,0.15)'},
-        'yaxis': {'gridcolor': 'rgba(128,128,128,0.15)', 'tickprefix': '$'},
+        'xaxis': {'gridcolor': 'rgba(190,190,190,0.18)', 'gridwidth': 0.5},
+        'yaxis': {'gridcolor': 'rgba(190,190,190,0.18)', 'gridwidth': 0.5, 'tickprefix': '$'},
     }
 
     def _chart(div_id, traces, layout_extra=None):
@@ -191,8 +195,8 @@ def _generate_html_report(df_plot, stats, fmt, view_sel,
         'fill': 'tozeroy', 'fillcolor': 'rgba(220,80,80,0.18)',
     }], {'height': 150, 'title': 'Drawdown', 'showlegend': False,
          'margin': {'l':60,'r':20,'t':40,'b':20},
-         'xaxis': {'gridcolor':'rgba(128,128,128,0.15)', 'showticklabels': False},
-         'yaxis': {'gridcolor':'rgba(128,128,128,0.15)', 'tickprefix':'$'},
+         'xaxis': {'gridcolor':'rgba(190,190,190,0.18)', 'gridwidth': 0.5, 'showticklabels': False},
+         'yaxis': {'gridcolor':'rgba(190,190,190,0.18)', 'gridwidth': 0.5, 'tickprefix':'$'},
          'plot_bgcolor':'rgba(20,20,30,1)', 'paper_bgcolor':'rgba(20,20,30,1)',
          'font':{'color':'#ccc','family':'sans-serif'}})
 
@@ -207,8 +211,8 @@ def _generate_html_report(df_plot, stats, fmt, view_sel,
         'marker': {'color': daily_colors},
     }], {'height': 160, 'title': 'Daily P&L', 'showlegend': False,
          'bargap': 0.2, 'margin': {'l':60,'r':20,'t':40,'b':40},
-         'xaxis': {'type': 'category', 'gridcolor': 'rgba(128,128,128,0.15)', 'showticklabels': False},
-         'yaxis': {'gridcolor': 'rgba(128,128,128,0.15)', 'tickprefix': '$',
+         'xaxis': {'type': 'category', 'gridcolor': 'rgba(190,190,190,0.18)', 'gridwidth': 0.5, 'showticklabels': False},
+         'yaxis': {'gridcolor': 'rgba(190,190,190,0.18)', 'gridwidth': 0.5, 'tickprefix': '$',
                    'zeroline': True, 'zerolinecolor': 'rgba(128,128,128,0.4)'},
          'plot_bgcolor':'rgba(20,20,30,1)', 'paper_bgcolor':'rgba(20,20,30,1)',
          'font':{'color':'#ccc','family':'sans-serif'}})
@@ -225,8 +229,8 @@ def _generate_html_report(df_plot, stats, fmt, view_sel,
          'marker':{'color':'rgba(220,80,80,0.85)'}},
     ], {'height':280,'title':'P&L by Day of Week','barmode':'relative','bargap':0.3,
         'margin':{'l':60,'r':20,'t':40,'b':40},
-        'xaxis':{'type':'category','gridcolor':'rgba(128,128,128,0.15)'},
-        'yaxis':{'gridcolor':'rgba(128,128,128,0.15)','tickprefix':'$'},
+        'xaxis':{'type':'category','gridcolor':'rgba(190,190,190,0.18)', 'gridwidth': 0.5},
+        'yaxis':{'gridcolor':'rgba(190,190,190,0.18)', 'gridwidth': 0.5,'tickprefix':'$'},
         'plot_bgcolor':'rgba(20,20,30,1)','paper_bgcolor':'rgba(20,20,30,1)',
         'font':{'color':'#ccc','family':'sans-serif'},
         'legend':{'bgcolor':'rgba(0,0,0,0)'}})
@@ -243,8 +247,8 @@ def _generate_html_report(df_plot, stats, fmt, view_sel,
          'marker':{'color':'rgba(220,80,80,0.85)'}},
     ], {'height':280,'title':'P&L by Hour of Day','barmode':'relative','bargap':0.3,
         'margin':{'l':60,'r':20,'t':40,'b':40},
-        'xaxis':{'type':'category','title':'Hour (server time)','gridcolor':'rgba(128,128,128,0.15)'},
-        'yaxis':{'gridcolor':'rgba(128,128,128,0.15)','tickprefix':'$'},
+        'xaxis':{'type':'category','title':'Hour (server time)','gridcolor':'rgba(190,190,190,0.18)', 'gridwidth': 0.5},
+        'yaxis':{'gridcolor':'rgba(190,190,190,0.18)', 'gridwidth': 0.5,'tickprefix':'$'},
         'plot_bgcolor':'rgba(20,20,30,1)','paper_bgcolor':'rgba(20,20,30,1)',
         'font':{'color':'#ccc','family':'sans-serif'},
         'legend':{'bgcolor':'rgba(0,0,0,0)'}})
@@ -853,8 +857,8 @@ def render():
             title=label, height=360,
             plot_bgcolor='rgba(0,0,0,0)', paper_bgcolor='rgba(0,0,0,0)',
             font=dict(family='sans-serif'),
-            xaxis=dict(gridcolor='rgba(128,128,128,0.15)', showgrid=True),
-            yaxis=dict(gridcolor='rgba(128,128,128,0.15)', tickprefix='$', showgrid=True),
+            xaxis=dict(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5, showgrid=True),
+            yaxis=dict(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5, tickprefix='$', showgrid=True),
             margin=dict(l=60, r=20, t=40, b=40),
             legend=dict(bgcolor='rgba(0,0,0,0)', borderwidth=0),
             hovermode='x unified',
@@ -888,9 +892,9 @@ def render():
             height=130,
             plot_bgcolor='rgba(0,0,0,0)', paper_bgcolor='rgba(0,0,0,0)',
             font=dict(family='sans-serif'),
-            xaxis=dict(gridcolor='rgba(128,128,128,0.15)', showgrid=True,
+            xaxis=dict(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5, showgrid=True,
                        showticklabels=False),
-            yaxis=dict(gridcolor='rgba(128,128,128,0.15)', tickprefix='$',
+            yaxis=dict(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5, tickprefix='$',
                        showgrid=True),
             margin=dict(l=60, r=20, t=8, b=4),
             showlegend=False,
@@ -931,8 +935,8 @@ def render():
             height=160, barmode='group',
             plot_bgcolor='rgba(0,0,0,0)', paper_bgcolor='rgba(0,0,0,0)',
             font=dict(family='sans-serif'),
-            xaxis=dict(gridcolor='rgba(128,128,128,0.15)', showgrid=True),
-            yaxis=dict(gridcolor='rgba(128,128,128,0.15)', tickprefix='$',
+            xaxis=dict(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5, showgrid=True),
+            yaxis=dict(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5, tickprefix='$',
                        showgrid=True, zeroline=True,
                        zerolinecolor='rgba(128,128,128,0.4)'),
             margin=dict(l=60, r=20, t=4, b=40),
@@ -960,8 +964,8 @@ def render():
             title='P&L by Day of Week', height=280, barmode='relative',
             plot_bgcolor='rgba(0,0,0,0)', paper_bgcolor='rgba(0,0,0,0)',
             font=dict(family='sans-serif'), margin=dict(l=60, r=20, t=40, b=40),
-            xaxis=dict(gridcolor='rgba(128,128,128,0.15)'),
-            yaxis=dict(gridcolor='rgba(128,128,128,0.15)', tickprefix='$'),
+            xaxis=dict(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5),
+            yaxis=dict(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5, tickprefix='$'),
             legend=dict(bgcolor='rgba(0,0,0,0)')
         )
         st.plotly_chart(fig, use_container_width=True)
@@ -986,8 +990,8 @@ def render():
             title='P&L by Hour of Day', height=280, barmode='relative',
             plot_bgcolor='rgba(0,0,0,0)', paper_bgcolor='rgba(0,0,0,0)',
             font=dict(family='sans-serif'), margin=dict(l=60, r=20, t=40, b=40),
-            xaxis=dict(gridcolor='rgba(128,128,128,0.15)', title='Hour (server time)'),
-            yaxis=dict(gridcolor='rgba(128,128,128,0.15)', tickprefix='$'),
+            xaxis=dict(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5, title='Hour (server time)'),
+            yaxis=dict(gridcolor='rgba(190,190,190,0.18)', gridwidth=0.5, tickprefix='$'),
             legend=dict(bgcolor='rgba(0,0,0,0)')
         )
         st.plotly_chart(fig, use_container_width=True)
