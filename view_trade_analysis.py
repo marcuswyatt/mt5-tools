@@ -115,7 +115,7 @@ def _equity_drawdown_figure(df, title, df_compare=None, primary_label="Original"
 def _generate_html_report(df_plot, stats, fmt, view_sel,
                            stats_compare=None, df_compare=None,
                            group_summary=None, date_from=None, date_to=None,
-                           deposit=10000.0):
+                           deposit=10000.0, strategy_breakdown=False):
     """Generate a self-contained HTML report of the trade analysis."""
     import pandas as pd
     import json
@@ -372,7 +372,7 @@ function mtToggle(id, mode) {{
     if 'comment' not in df_s.columns:
         df_s['comment'] = ''
     df_s['comment'] = df_s['comment'].fillna('')
-    log_cols = ['open_time','close_time','symbol','type','volume',
+    log_cols = ['open_time','close_time','symbol','strategy','type','volume',
                 'open_price','close_price','net_profit','comment']
     log_cols = [c for c in log_cols if c in df_s.columns]
     log_hdr  = '<tr>' + ''.join(f'<th>{c}</th>' for c in log_cols) + '</tr>'
@@ -394,12 +394,37 @@ function mtToggle(id, mode) {{
     )
 
     # ── Assemble ──────────────────────────────────────────────────────────────
+    equity_sections = f'<div class="chart-full">{eq_html}</div><div class="chart-full">{dd_html}</div>'
+    plotly_script = '<script src="https://cdn.plot.ly/plotly-latest.min.js"></script>'
+    if strategy_breakdown:
+        from plotly.offline import get_plotlyjs
+        # Bundle Plotly once so downloaded strategy reports also work offline.
+        plotly_script = '<script>' + get_plotlyjs() + '</script>'
+        sections = []
+        primary_label = 'Edited' if 'Edited' == view_sel else 'Original'
+        strategies = set(df_s['strategy'].dropna().unique())
+        if df_compare is not None:
+            strategies.update(df_compare['strategy'].dropna().unique())
+        for index, strategy in enumerate(sorted(strategies)):
+            subset = df_s[df_s['strategy'] == strategy]
+            comparison = (df_compare[df_compare['strategy'] == strategy]
+                          if df_compare is not None else None)
+            figure = _equity_drawdown_figure(subset, escape(str(strategy)), comparison, primary_label)
+            sections.append(f'<h3>Strategy: {escape(str(strategy))}</h3>' + figure.to_html(
+                full_html=False, include_plotlyjs=False, div_id=f'strategy_equity_{index}',
+                config={'responsive': True, 'displayModeBar': False}))
+        combined = _equity_drawdown_figure(df_s, 'Combined Account', df_compare, primary_label)
+        sections.append('<h3>Combined Account — filtered trades</h3>' + combined.to_html(
+            full_html=False, include_plotlyjs=False, div_id='combined_account_equity',
+            config={'responsive': True, 'displayModeBar': False}))
+        equity_sections = ('<p>Closed-trade cumulative P&amp;L and drawdown; active filters apply. '
+                           'Excludes deposits, withdrawals and floating P&amp;L.</p>' + ''.join(sections))
     date_str = f"{date_from} — {date_to}" if date_from else ''
     html = f"""<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8">
 <title>{title}</title>
-<script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+{plotly_script}
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ background:#0e1117; color:#e2e8f0; font-family:sans-serif; font-size:13px; padding:24px; }}
@@ -437,8 +462,7 @@ function mtToggle(id, mode) {{
 {stats_html}
 
 <h2>Charts</h2>
-<div class="chart-full">{eq_html}</div>
-<div class="chart-full">{dd_html}</div>
+{equity_sections}
 <div class="chart-full">{daily_html}</div>
 <div class="charts">
   <div>{dow_html}</div>
@@ -1141,6 +1165,26 @@ def render():
         if not strats:
             st.info("No strategies found")
         else:
+            try:
+                from datetime import datetime as _dt
+                report_compare = df_e if view_sel == "Both" else None
+                report_deposit = st.session_state.get('ta_deposit', 10000.0)
+                strategy_report = _generate_html_report(
+                    _df_s, calc_stats(_df_s, deposit=report_deposit), fmt or '', view_sel,
+                    stats_compare=(calc_stats(report_compare, deposit=report_deposit)
+                                   if report_compare is not None and not report_compare.empty else None),
+                    df_compare=report_compare,
+                    date_from=str(date_from), date_to=str(date_to),
+                    deposit=report_deposit, strategy_breakdown=True,
+                )
+                st.download_button(
+                    "📄 Download Filtered Strategies HTML Report",
+                    data=strategy_report,
+                    file_name=f'trade_report_strategies_{view_sel.lower()}_{_dt.now().strftime("%Y%m%d_%H%M")}.html',
+                    mime='text/html', key='ta_strategy_report_dl',
+                )
+            except Exception as exc:
+                st.error(f"Report generation error: {exc}")
             st.subheader("Strategy Comparison")
             rows = []
             for s in strats:
@@ -1207,25 +1251,6 @@ def render():
                 stat = calc_stats(sdf, deposit=st.session_state.get('ta_deposit', 10000.0))
                 sdf_e_sel = df_e[df_e['strategy']==sel] if (df_e is not None and sel in df_e['strategy'].values) else None
                 stats_e_sel = calc_stats(sdf_e_sel, deposit=st.session_state.get('ta_deposit', 10000.0)) if sdf_e_sel is not None and len(sdf_e_sel) else None
-                try:
-                    import re
-                    from datetime import datetime as _dt
-                    strategy_report = _generate_html_report(
-                        sdf, stat, fmt or '', f'{sel} — {view_sel}',
-                        stats_compare=stats_e_sel if view_sel == "Both" else None,
-                        df_compare=sdf_e_sel if view_sel == "Both" else None,
-                        date_from=str(date_from), date_to=str(date_to),
-                        deposit=st.session_state.get('ta_deposit', 10000.0),
-                    )
-                    report_slug = re.sub(r'[^\w-]+', '_', str(sel)).strip('_')[:80] or 'strategy'
-                    st.download_button(
-                        "📄 Download Strategy HTML Report",
-                        data=strategy_report,
-                        file_name=f'trade_report_{report_slug}_{view_sel.lower()}_{_dt.now().strftime("%Y%m%d_%H%M")}.html',
-                        mime='text/html', key='ta_strategy_report_dl',
-                    )
-                except Exception as exc:
-                    st.error(f"Report generation error: {exc}")
                 if view_sel == "Both" and stats_e_sel:
                     render_stats(stat, sel, stats_compare=stats_e_sel)
                 elif view_sel == "Edited" and stats_e_sel:

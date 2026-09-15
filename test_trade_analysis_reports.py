@@ -46,6 +46,24 @@ class TradeAnalysisReportTests(unittest.TestCase):
         self.assertEqual(list(fig.data[0].y), [0, -10, 20])
         self.assertEqual(list(fig.data[1].y), [0, -10, 0])
 
+    def test_filtered_report_contains_each_strategy_and_combined_account(self):
+        trades = self.trades()
+        trades['strategy'] = ['Strategy A', 'Strategy B']
+        generate = scope['_generate_html_report']
+        report = generate(trades, calc_stats(trades), 'MT5', 'Original', strategy_breakdown=True)
+        self.assertIn('<h3>Strategy: Strategy A</h3>', report)
+        self.assertIn('<h3>Strategy: Strategy B</h3>', report)
+        self.assertIn('id="combined_account_equity"', report)
+        self.assertEqual(report.count('id="strategy_equity_'), 2)
+        self.assertNotIn('<script src="https://cdn.plot.ly/', report)
+        self.assertIn('EA &lt;breakout&gt; &amp; &quot;test&quot;', report)
+        filtered = trades[trades['strategy'] == 'Strategy B']
+        report = generate(filtered, calc_stats(filtered), 'MT5', 'Edited', strategy_breakdown=True)
+        self.assertNotIn('<h3>Strategy: Strategy A</h3>', report)
+        self.assertIn('<h3>Strategy: Strategy B</h3>', report)
+        self.assertEqual(report.count('id="strategy_equity_'), 1)
+        self.assertIn('id="combined_account_equity"', report)
+
     def test_combined_account_offsets_strategies_and_sorts_trades(self):
         trades = pd.DataFrame({
             'close_time': pd.to_datetime(['2026-09-02', '2026-09-01', '2026-09-01']),
@@ -82,7 +100,7 @@ class TradeAnalysisReportTests(unittest.TestCase):
             self.assertFalse(page.exception, str(page.exception))
             self.assertFalse(page.error, str(page.error))
             self.assertGreaterEqual(len(page.get('plotly_chart')), 5)
-            self.assertTrue(any(button.proto.label == '📄 Download Strategy HTML Report'
+            self.assertTrue(any(button.proto.label == '📄 Download Filtered Strategies HTML Report'
                                 for button in page.get('download_button')))
 
 
