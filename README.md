@@ -8,6 +8,17 @@ A standalone Streamlit dashboard for MetaTrader 5 trade analysis, batch backtest
 
 ## Features
 
+### Scriptable portfolios / AI access
+
+Portfolio Builder and Portfolio Master support a headless Python API and JSON CLI
+for analysis, P&L scaling, saved portfolio definitions, and ranked searches.
+See [Portfolio scripting](PORTFOLIO_CLI.md) for configuration and examples.
+
+```bash
+python portfolio_cli.py analyze --config portfolio.json --output analysis.json
+python portfolio_cli.py search --config portfolio.json --output ranked.json
+```
+
 ### 📊 Trade Analysis
 Import and analyse trade history from multiple formats:
 - MT5 account history reports (`.htm`)
