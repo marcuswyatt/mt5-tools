@@ -758,6 +758,7 @@ def _render_candidates(cached, rules, rows, flagged):
     # account). Benchmark-account EA\'s are precisely the candidates.
     exclude = by_acct.get(acct, set()) if scoped else {r['strategy'] for r in rows}
     cands = proxy[~proxy['strategy'].isin(exclude)].copy()
+    already_running = len(proxy) - len(cands)
     blog = load_bench_log()
     cooling = [s for s in cands['strategy'] if cooldown_status(s, rules, blog)[0]]
     if cooling:
@@ -769,6 +770,13 @@ def _render_candidates(cached, rules, rows, flagged):
     if fwd:
         for k in ('live_days', 'live_pnl', 'live_sharpe'):
             cands[k] = cands['strategy'].map(lambda s, k=k: fwd.get(s, {}).get(k))
+    forward_count = int(cands['strategy'].isin(fwd).sum())
+    st.caption(
+        f'{len(proxy)} EAs in the proxy pool · {already_running} already running '
+        + ('on this account' if scoped else 'on at least one live account')
+        + f' · {len(cooling)} cooling off · {len(cands)} available candidates, '
+        f'{forward_count} with matched benchmark forward results. '
+        'Account membership and cooling-off apply before the filters below.')
     trust = _trust_by_strategy(rules)
     live_ok = int(rules.get('proxy_lookback_days', 63))
     cands['flag'] = [
@@ -991,7 +999,25 @@ def _render_candidates(cached, rules, rows, flagged):
                        'the cooling-off applies.')
 
     # ── Table ─────────────────────────────────────────────────────────────
-    n_show = st.slider('Show top', 5, 40, 15, key='cand_n_show')
+    show_all = st.checkbox('Show all matching candidates', True,
+                           key='cand_show_all',
+                           help='Includes every candidate that passed the account '
+                                'scope, cooling-off and filters. Turn off to '
+                                'display only the top-ranked rows.')
+    n_show = (len(cands) if show_all else
+              st.slider('Show top', 5, max(40, len(cands)), 15, key='cand_n_show'))
+    displayed = cands.head(n_show)
+    displayed_forward = int(displayed['strategy'].isin(fwd).sum())
+    matched_forward = int(cands['strategy'].isin(fwd).sum())
+    st.caption(f'Showing {len(displayed)} of {len(cands)} matching candidates. '
+               f'Benchmark forward results: {displayed_forward} shown, '
+               f'{matched_forward} across all matching candidates. '
+               'Blank forward values mean no matched closed-trade results in '
+               'the configured benchmark reports; clearing filters does not '
+               'create missing history.')
+    st.caption('Live fwd days counts days with nonzero closed P&L for that EA, '
+               'not calendar days since it started. A day with no closes or '
+               'net breakeven P&L does not count.')
     cols = ['flag', 'strategy', 'family', 'symbol', 'window_pnl', 'sharpe',
             'window_dd']
     extra_cols = [c for c in ['corr_book', 'corr_max', 'corr_who',
