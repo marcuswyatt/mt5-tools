@@ -1199,6 +1199,10 @@ def render():
                     'Trades'        : stat['total_trades'],
                     'Net Profit'    : stat['net_profit'],
                     'Win Rate %'    : stat['win_rate'],
+                    'Long Trades'   : stat['long_trades'],
+                    'Long Win Rate %': stat['long_win_rate'],
+                    'Short Trades'  : stat['short_trades'],
+                    'Short Win Rate %': stat['short_win_rate'],
                     'Profit Factor' : stat['profit_factor'],
                     'R:R'           : stat['rr_ratio'],
                     'Expectancy'    : stat['expectancy'],
@@ -1218,6 +1222,8 @@ def render():
                             return f" {arrow}{abs(diff):.2f}"
                         row['Net Profit']    = f"{stat['net_profit']:.2f}{_arr('net_profit')}"
                         row['Win Rate %']    = f"{stat['win_rate']}{_arr('win_rate')}"
+                        row['Long Win Rate %'] = f"{stat['long_win_rate']}{_arr('long_win_rate')}"
+                        row['Short Win Rate %'] = f"{stat['short_win_rate']}{_arr('short_win_rate')}"
                         row['Profit Factor'] = f"{stat['profit_factor']}{_arr('profit_factor')}"
                         row['Expectancy']    = f"{stat['expectancy']:.2f}{_arr('expectancy')}"
                         row['Max DD']        = f"{stat['max_drawdown']:.2f}{_arr('max_drawdown')}"
